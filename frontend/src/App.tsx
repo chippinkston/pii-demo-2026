@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  fetchSubmissions,
   openLogStream,
   setAttachmentPolicy,
   startPresidio,
@@ -151,7 +150,10 @@ export default function App() {
   const [replySpans, setReplySpans] = useState<RevealedSpan[]>([]);
 
   const [logLines, setLogLines] = useState<string[]>([]);
-  const [submissions, setSubmissions] = useState<Submission[]>([]);
+  // Set directly from each /submit response - never polled. Keeps the
+  // network tab showing exactly one request per demo action instead of a
+  // recurring background fetch.
+  const [lastSubmission, setLastSubmission] = useState<Submission | null>(null);
   const [badgeTick, setBadgeTick] = useState(0);
 
   const logRef = useRef<HTMLDivElement>(null);
@@ -185,12 +187,12 @@ export default function App() {
     return () => source.close();
   }, []);
 
+  // This still causes a recurring request per badge (image reload, not
+  // fetch/XHR) - that's intentional, it's how the Gatus badges show a
+  // container going down/up within ~10s. See GatusBadge and the
+  // "Troubleshooting" section in README.md.
   useEffect(() => {
-    const id = setInterval(() => {
-      fetchSubmissions().then(setSubmissions);
-      setBadgeTick((t) => t + 1);
-    }, 3000);
-    fetchSubmissions().then(setSubmissions);
+    const id = setInterval(() => setBadgeTick((t) => t + 1), 3000);
     return () => clearInterval(id);
   }, []);
 
@@ -243,7 +245,12 @@ export default function App() {
       const outgoing = rampartEnabled && protectResult ? protectResult.text : message;
       const result = await submit(name, outgoing, attachment);
       setLastResult(result);
-      fetchSubmissions().then(setSubmissions);
+      // Backend panel renders straight off this response - see api.ts and
+      // backend-api/app/main.py's /submit, which now returns the full
+      // stored record instead of just {id, status}. A blocked (422)
+      // submission never reached the backend, so leave the previous
+      // submission on display rather than clearing it.
+      if (result.ok) setLastSubmission(result.body as Submission);
 
       // The other half of Rampart's job: the backend only ever saw
       // placeholders, so its reply only ever echoes placeholders back. This
@@ -260,14 +267,13 @@ export default function App() {
     }
   }
 
-  const latestSubmission = submissions[0];
   let verdict: { color: string; label: string } = { color: "grey", label: "Nothing received yet" };
   if (lastResult && !lastResult.ok) {
     verdict = { color: "amber-block", label: `Blocked (${lastResult.status}) — nothing reached the backend` };
-  } else if (latestSubmission) {
-    if (latestSubmission.pii_warning) {
-      verdict = { color: "amber", label: `Flagged: ${latestSubmission.pii_warning}` };
-    } else if (/\d{3}-\d{2}-\d{4}|E-\d{5}/.test(latestSubmission.message)) {
+  } else if (lastSubmission) {
+    if (lastSubmission.pii_warning) {
+      verdict = { color: "amber", label: `Flagged: ${lastSubmission.pii_warning}` };
+    } else if (/\d{3}-\d{2}-\d{4}|E-\d{5}/.test(lastSubmission.message)) {
       verdict = { color: "red", label: "PII reached the backend" };
     } else {
       verdict = { color: "green", label: "Clean" };
@@ -414,21 +420,21 @@ export default function App() {
             <GatusBadge endpoint="backend-api" refreshKey={badgeTick} />
           </div>
           <div className={`verdict verdict-${verdict.color}`}>{verdict.label}</div>
-          {latestSubmission ? (
+          {lastSubmission ? (
             <div className="submission-card">
               <div>
-                <strong>#{latestSubmission.id}</strong> — {latestSubmission.name}
+                <strong>#{lastSubmission.id}</strong> — {lastSubmission.name}
               </div>
-              <div className="submission-message">{latestSubmission.message}</div>
-              {latestSubmission.has_attachment && (
+              <div className="submission-message">{lastSubmission.message}</div>
+              {lastSubmission.has_attachment && (
                 <img
                   className="thumb"
-                  src={`${BACKEND_URL}/attachments/${latestSubmission.id}`}
+                  src={`${BACKEND_URL}/attachments/${lastSubmission.id}`}
                   alt="attachment"
                 />
               )}
-              {latestSubmission.pii_warning && (
-                <div className="warning-chip">⚠ {latestSubmission.pii_warning}</div>
+              {lastSubmission.pii_warning && (
+                <div className="warning-chip">⚠ {lastSubmission.pii_warning}</div>
               )}
             </div>
           ) : (

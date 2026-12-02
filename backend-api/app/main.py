@@ -78,11 +78,17 @@ async def submit(
     SUBMISSIONS.append(record)
     warn_suffix = f" · warning: {pii_warning}" if pii_warning else ""
     log.info("POST /submit 200 · stored #%d%s", sub_id, warn_suffix)
-    return JSONResponse({"id": sub_id, "status": "stored", "reply": reply})
+    # Return the full record, not just {id, status}: the frontend renders
+    # its Backend panel straight off this one response instead of polling
+    # GET /submissions, so the network tab shows exactly one request per
+    # demo action instead of a recurring background poll.
+    return JSONResponse({**record, "status": "stored"})
 
 
 @app.get("/submissions")
 def list_submissions():
+    """Used only by scripts/reset.sh and for manual inspection - the
+    frontend does not poll this during normal use (see /submit above)."""
     return list(reversed(SUBMISSIONS))
 
 

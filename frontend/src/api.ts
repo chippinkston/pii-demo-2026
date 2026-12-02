@@ -1,4 +1,4 @@
-import { BACKEND_URL, DEMO_CONTROL_URL, GATEWAY_URL } from "./config";
+import { DEMO_CONTROL_URL, GATEWAY_URL } from "./config";
 
 export interface Submission {
   id: number;
@@ -6,6 +6,7 @@ export interface Submission {
   message: string;
   pii_warning: string | null;
   has_attachment: boolean;
+  reply: string;
   received_at: number;
 }
 
@@ -30,24 +31,12 @@ export async function submit(
   return { ok: resp.ok, status: resp.status, body };
 }
 
-export async function fetchSubmissions(): Promise<Submission[]> {
-  const resp = await fetch(`${BACKEND_URL}/submissions`);
-  if (!resp.ok) return [];
-  return resp.json();
-}
-
 export async function setAttachmentPolicy(policy: "warn" | "block"): Promise<void> {
   await fetch(`${GATEWAY_URL}/policy`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ policy }),
   });
-}
-
-export async function getAttachmentPolicy(): Promise<"warn" | "block"> {
-  const resp = await fetch(`${GATEWAY_URL}/policy`);
-  const body = await resp.json();
-  return body.policy;
 }
 
 export async function startPresidio(): Promise<void> {
