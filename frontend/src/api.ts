@@ -1,8 +1,7 @@
-import { DEMO_CONTROL_URL, GATEWAY_URL } from "./config";
+import { GATEWAY_URL } from "./config";
 
 export interface Submission {
   id: number;
-  name: string;
   message: string;
   pii_warning: string | null;
   has_attachment: boolean;
@@ -16,13 +15,8 @@ export interface SubmitResult {
   body: any;
 }
 
-export async function submit(
-  name: string,
-  message: string,
-  attachment: File | null,
-): Promise<SubmitResult> {
+export async function submit(message: string, attachment: File | null): Promise<SubmitResult> {
   const form = new FormData();
-  form.set("name", name);
   form.set("message", message);
   if (attachment) form.set("attachment", attachment);
 
@@ -39,12 +33,12 @@ export async function setAttachmentPolicy(policy: "warn" | "block"): Promise<voi
   });
 }
 
-export async function startPresidio(): Promise<void> {
-  await fetch(`${DEMO_CONTROL_URL}/presidio/start`, { method: "POST" });
-}
-
-export async function stopPresidio(): Promise<void> {
-  await fetch(`${DEMO_CONTROL_URL}/presidio/stop`, { method: "POST" });
+export async function setMiddleware(middleware: "on" | "off"): Promise<void> {
+  await fetch(`${GATEWAY_URL}/middleware`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ middleware }),
+  });
 }
 
 export function openLogStream(onLine: (line: string) => void): EventSource {

@@ -28,34 +28,6 @@ body {
   color: #9aa0a6;
 }
 
-.scenario-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-bottom: 0.5rem;
-}
-
-.scenario-btn {
-  padding: 0.5rem 0.9rem;
-  border-radius: 8px;
-  border: 1px solid #3a3f4a;
-  background: #1b1e24;
-  color: #eaeaea;
-  cursor: pointer;
-  font-size: 0.85rem;
-}
-
-.scenario-btn.active {
-  border-color: #4c8dff;
-  background: #1d2a44;
-}
-
-.scenario-expect {
-  color: #9aa0a6;
-  font-size: 0.85rem;
-  margin: 0 0 1rem;
-}
-
 .panels {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -91,8 +63,28 @@ body {
   flex: 1;
 }
 
-.gatus-badge {
-  height: 20px;
+.state-pill {
+  font-size: 0.75rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  font-weight: 600;
+  border: 1px solid transparent;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.state-pill.on {
+  background: #123322;
+  color: #7fe3a8;
+}
+
+.state-pill.off {
+  background: #262a31;
+  color: #c8ccd1;
+}
+
+.state-pill:hover {
+  border-color: currentColor;
 }
 
 label {
@@ -115,7 +107,6 @@ input[type="file"] {
   font-family: inherit;
 }
 
-.toggle-row,
 .toggle-row-static {
   display: flex;
   align-items: center;
@@ -139,9 +130,27 @@ input[type="file"] {
   border-color: #4c8dff;
 }
 
+.attachment-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
 .attachment-name {
   font-size: 0.8rem;
   color: #9aa0a6;
+}
+
+.link-btn {
+  background: none;
+  border: none;
+  color: #7fb4ff;
+  font-size: 0.8rem;
+  cursor: pointer;
+  padding: 0;
+  text-decoration: underline;
+  font-family: inherit;
 }
 
 .preview {

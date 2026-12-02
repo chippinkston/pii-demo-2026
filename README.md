@@ -3,13 +3,10 @@
 A local Docker Compose stack for a 5–10 minute demo of PII handling at three
 layers: **browser** (Rampart, on-device), **middleware** (Microsoft
 Presidio, behind a custom gateway), and **backend** (deliberately
-unfiltered). [Gatus](https://gatus.io) monitors every service; one browser
-page drives the whole demo.
+unfiltered). One browser page drives the whole demo.
 
 ```
 [Frontend: Rampart form] → [Middleware: privacy-gateway + Presidio] → [Backend: inbox]
-          ↓                              ↓                                ↓
-                           Gatus health badge under each panel
 ```
 
 It's a round trip, not just one-way redaction: the backend's reply only ever
@@ -49,33 +46,48 @@ Then open **http://localhost:8080**.
 | presidio-anonymizer | http://localhost:8083 |
 | presidio-image-redactor (custom wrapper) | http://localhost:8084 |
 | backend-api | http://localhost:8085 |
-| Gatus | http://localhost:8086 |
 | Dozzle (full log view) | http://localhost:8087 |
-| demo-control | http://localhost:8088 (localhost-only) |
 
-To reset back to scenario 1 (clears the inbox, stops Presidio, resets the
-attachment policy to `warn`):
+To reset back to scenario 1 (clears the inbox, routes straight to the
+backend, resets the attachment policy to `warn`):
 
 ```bash
 make reset
 ```
-then reload the demo page (the Rampart toggle lives in browser state, so a
-reload is the only way to clear it — it defaults to OFF).
+then reload the demo page: Rampart's on/off state lives only in browser
+state, so a reload is the only way to clear it back to OFF.
 
 ## Demo script
 
-Run the scenarios **in order** using only the buttons on the demo page.
-Each one sets Rampart, the Presidio containers, and the attachment policy
-in a single click.
+There are no preset scenario buttons - every control is a direct toggle,
+so you drive the story yourself:
+
+- **Rampart ON/OFF** — click the badge in the Frontend panel's header.
+- **Presidio ON/OFF** — click the badge in the Middleware panel's header.
+  Presidio's containers are always running for the whole stack's
+  lifetime; this badge flips `privacy-gateway`'s own `MIDDLEWARE` flag,
+  not the containers. (An earlier version of this demo actually
+  stopped/started the Presidio containers per scenario; that was dropped
+  because stopping a container and immediately hitting it is racy — a
+  container mid-restart can look up or down depending on exact timing,
+  which showed up as the demo intermittently "leaking" on repeat runs.
+  The flag is deterministic.)
+- **Attachment policy** — the `warn`/`block` pills in the Middleware panel.
+- **Attachment** — "Choose File", or click "Use sample ID card" to attach
+  the bundled fake ID (`samples/id_scan.png`) with one click.
+
+Walk through the same five beats as before, just by clicking the toggles
+directly instead of a preset button:
 
 ### 1 · No tooling
-Rampart OFF, Presidio stopped, no attachment.
+Rampart OFF, Presidio OFF, no attachment. Submit.
 **Say:** "This is the baseline — nothing between the user and the backend."
 **Expect:** the raw message (name, DOB, SSN, employee ID) lands in the
-backend inbox untouched. The `presidio-analyzer` Gatus badge is red/DOWN.
+backend inbox untouched. The Middleware log tail shows `no middleware:
+forwarding unfiltered` — Presidio was never called.
 
 ### 2 · Rampart only
-Rampart ON, Presidio still stopped.
+Click Rampart ON (leave Presidio OFF). Submit.
 **Say:** "Rampart runs entirely in the browser — no network call, no
 server to trust. It catches the standard stuff."
 **Expect:** name and SSN are redacted client-side before the payload ever
@@ -84,7 +96,7 @@ leaves the browser. **DOB and Employee ID are not in Rampart's label set**
 to the backend — point that out explicitly, it's the setup for scenario 3.
 
 ### 3 · Rampart + Presidio
-Rampart ON, Presidio started.
+Click Presidio ON too (Rampart stays ON). Submit.
 **Say:** "Now the gateway is in the loop. It layers a custom
 `EMPLOYEE_ID` recognizer on top of Presidio's defaults."
 **Expect:** the gateway's `/analyze` call catches `EMPLOYEE_ID` via the
@@ -103,7 +115,8 @@ browser tab; Presidio's anonymization is one-way, so there is nothing to
 reverse even if you wanted to.
 
 ### 4 · Attachment passes (warn)
-Rampart ON, Presidio running, sample ID-card image attached, policy = `warn`.
+Click "Use sample ID card" (Rampart ON, Presidio ON, policy already
+`warn`). Submit.
 **Say:** "Images go through a different path — OCR, not an NER model —
 and OCR is noisier. We default this to **warn**, not block, because a
 false positive shouldn't silently eat someone's attachment."
@@ -112,7 +125,8 @@ as-is but tagged with an `X-PII-Warning` header; the backend panel shows
 an amber flag naming the entity types found (name, SSN) in the image.
 
 ### 5 · Attachment rejected (block)
-Same as 4, but policy = `block`.
+Click the `block` pill (everything else unchanged). Submit again (same
+attachment is still selected).
 **Say:** "Flip one switch and the same detection becomes a hard stop."
 **Expect:** the gateway returns `422` with the detected entity types; the
 backend receives nothing at all for this submission.
@@ -127,11 +141,16 @@ backend receives nothing at all for this submission.
   `presidio-analyzer` (with an ad-hoc `EMPLOYEE_ID` pattern recognizer,
   `E-\d{5}`) then `presidio-anonymizer` for text; calls
   `presidio-image-redactor`'s `/analyze` route for image attachments.
-  Enforces the runtime-switchable attachment policy (`warn`|`block` via
-  `POST /policy`) and fails **open** by default if Presidio is unreachable
-  (`FAIL_MODE=open|closed`) — logging `no middleware: forwarding
-  unfiltered` when it does. Streams its own logs over SSE at
-  `/logs/stream`.
+  Two independent runtime switches: `MIDDLEWARE` (`on`|`off` via
+  `POST /middleware`) decides whether Presidio is called at all - "off"
+  is a deterministic bypass, logging `no middleware: forwarding
+  unfiltered`, used for scenarios 1-2; the attachment policy
+  (`warn`|`block` via `POST /policy`) only applies when middleware is on.
+  Separately, `FAIL_MODE=open|closed` controls what happens if Presidio is
+  genuinely unreachable *despite* `MIDDLEWARE=on` (a real outage, logged as
+  `presidio unreachable: forwarding unfiltered (fail-open)`) - rare in
+  practice now that nothing intentionally stops the Presidio containers.
+  Streams its own logs over SSE at `/logs/stream`.
 - **presidio-analyzer / presidio-anonymizer** — official Microsoft images,
   unmodified.
 - **presidio-image-redactor** — see "Honest limits" below: this is a thin
@@ -145,15 +164,9 @@ backend receives nothing at all for this submission.
   way a real backend would - and can only echo back whatever it was given
   (still-placeholdered text if Rampart or Presidio touched it), which is
   what drives the reveal() round trip shown in the Frontend panel.
-- **gatus** — polls `frontend`, `privacy-gateway`, `presidio-analyzer`, and
-  `backend-api` every 5s. The demo page embeds its badge SVGs.
 - **dozzle** — read-only Docker-socket log viewer for all containers, in a
   separate tab, for when you want to show the raw log stream instead of the
   curated tail in the Middleware panel.
-- **demo-control** — starts/stops the Presidio containers from the browser
-  via the Docker socket. **Demo shortcut only, bound to `127.0.0.1`.**
-  Mounting the Docker socket is equivalent to root on the host — never do
-  this in anything but a disposable local demo.
 
 ## Honest limits
 
@@ -186,10 +199,6 @@ backend receives nothing at all for this submission.
   downloads Rampart's ONNX model via the `@huggingface/transformers`
   dependency at build time. Subsequent runs use Docker's layer cache and
   are fast.
-- **Gatus badge lag.** Gatus polls every 5s and the demo page re-fetches
-  badge images every 3s, so a state change (stopping Presidio) can take up
-  to ~8-10s to show as red. This is expected, not a bug — call it out
-  during scenario 1.
 - **OCR missed the SSN/name in the sample image.** Regenerate it with
   `python3 samples/generate_id_scan.py` (requires Pillow) — this
   regenerates a clean, high-contrast version, which fixes most OCR misses

@@ -21,13 +21,19 @@ services:
       - BACKEND_URL=http://backend-api:8000
       - FAIL_MODE=open
       - ATTACHMENT_POLICY=warn
+      - MIDDLEWARE=off
     networks: [pii-demo]
     depends_on:
       - backend-api
+      - presidio-analyzer
+      - presidio-anonymizer
+      - presidio-image-redactor
 
-  # Official Presidio containers. These are started/stopped at runtime by
-  # demo-control to simulate "middleware present vs. absent" for the demo -
-  # see scenario 1 vs 3. `docker compose up` brings them up by default.
+  # Official Presidio containers. Always up for the stack's lifetime - the
+  # demo toggles privacy-gateway's own MIDDLEWARE on/off flag (POST
+  # /middleware) to simulate "middleware present vs. absent" instead of
+  # stopping these, which was racy (a container mid-restart can look
+  # reachable or unreachable depending on exact timing).
   presidio-analyzer:
     image: mcr.microsoft.com/presidio-analyzer:latest
     container_name: pii-demo-presidio-analyzer
@@ -59,30 +65,6 @@ services:
     container_name: pii-demo-backend-api
     ports:
       - "8085:8000"
-    networks: [pii-demo]
-
-  demo-control:
-    build: ./demo-control
-    container_name: pii-demo-control
-    environment:
-      - PRESIDIO_CONTAINERS=pii-demo-presidio-analyzer,pii-demo-presidio-anonymizer,pii-demo-presidio-image-redactor
-    volumes:
-      # Demo shortcut ONLY: mounting the host Docker socket lets this service
-      # start/stop the Presidio containers from the browser UI. Never do this
-      # in production - it is equivalent to root on the host. Bound to
-      # localhost only below for that reason.
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-    ports:
-      - "127.0.0.1:8088:8000"
-    networks: [pii-demo]
-
-  gatus:
-    image: twinproduction/gatus:latest
-    container_name: pii-demo-gatus
-    volumes:
-      - ./gatus/config.yml:/config/config.yaml:ro
-    ports:
-      - "8086:8080"
     networks: [pii-demo]
 
   dozzle:

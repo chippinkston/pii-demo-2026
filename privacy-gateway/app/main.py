@@ -7,8 +7,23 @@ Responsibilities:
   - run submitted image attachments through presidio-image-redactor's
     custom /analyze route to find PII in the image
   - enforce the runtime-switchable ATTACHMENT_POLICY (warn|block)
-  - fail open or closed (FAIL_MODE) if Presidio itself is unreachable
+  - enforce the runtime-switchable MIDDLEWARE route (on|off, see /middleware)
+  - fail open or closed (FAIL_MODE) if Presidio is unreachable despite
+    MIDDLEWARE being "on" - a genuine outage, not the demo's "no tooling"
+    scenario (see below)
   - stream its own logs over SSE so the demo page can show a live tail
+
+Presidio's containers are always up for the lifetime of the stack - we used
+to start/stop them per scenario to simulate "middleware present vs.
+absent", but stopping a container and immediately hitting it is racy (the
+container can be mid-restart, or Docker can report it running before its
+health check passes), which showed up as scenarios flapping between
+"caught it" and "leaked" on repeat runs. MIDDLEWARE on/off is a plain
+in-process flag instead: "off" skips calling Presidio at all (deterministic,
+instant), independent of whether the containers are actually healthy.
+FAIL_MODE still exists for the case MIDDLEWARE is "on" but Presidio itself
+is genuinely unreachable (a real outage) - that's a different, rarer path
+now that nothing intentionally stops the containers.
 """
 import asyncio
 import json
@@ -68,7 +83,10 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-_state = {"attachment_policy": os.environ.get("ATTACHMENT_POLICY", "warn")}
+_state = {
+    "attachment_policy": os.environ.get("ATTACHMENT_POLICY", "warn"),
+    "middleware": os.environ.get("MIDDLEWARE", "off"),  # "on" | "off"
+}
 _client = httpx.AsyncClient(timeout=10.0)
 
 
@@ -90,6 +108,21 @@ async def set_policy(body: dict):
     _state["attachment_policy"] = policy
     broadcast("INFO", f"policy: attachment policy set to {policy}")
     return {"policy": policy}
+
+
+@app.get("/middleware")
+def get_middleware():
+    return {"middleware": _state["middleware"]}
+
+
+@app.post("/middleware")
+async def set_middleware(body: dict):
+    middleware = body.get("middleware")
+    if middleware not in ("on", "off"):
+        return JSONResponse({"error": "middleware must be 'on' or 'off'"}, status_code=400)
+    _state["middleware"] = middleware
+    broadcast("INFO", f"route: middleware set to {middleware}")
+    return {"middleware": middleware}
 
 
 @app.get("/logs/stream")
@@ -172,22 +205,28 @@ async def analyze_image(filename: str, content: bytes, content_type: str) -> lis
 # ---------------------------------------------------------------------------
 @app.post("/submit")
 async def submit(
-    name: str = Form(...),
     message: str = Form(...),
     attachment: Optional[UploadFile] = File(None),
 ):
-    # --- text --- (always analyze+anonymize; no warn/block policy for text)
-    try:
-        clean_message = await run_text_pipeline(message)
-    except httpx.HTTPError:
-        if FAIL_MODE == "closed":
-            broadcast("ERROR", "text: presidio-analyzer/anonymizer unreachable, FAIL_MODE=closed → blocking")
-            return JSONResponse(
-                {"error": "privacy middleware unavailable", "fail_mode": "closed"},
-                status_code=503,
-            )
+    middleware = _state["middleware"]
+
+    # --- text --- (always analyze+anonymize when middleware is on; no
+    # warn/block policy for text - that only applies to attachments)
+    if middleware == "off":
         broadcast("WARN", "no middleware: forwarding unfiltered")
         clean_message = message
+    else:
+        try:
+            clean_message = await run_text_pipeline(message)
+        except httpx.HTTPError:
+            if FAIL_MODE == "closed":
+                broadcast("ERROR", "text: presidio-analyzer/anonymizer unreachable, FAIL_MODE=closed → blocking")
+                return JSONResponse(
+                    {"error": "privacy middleware unavailable", "fail_mode": "closed"},
+                    status_code=503,
+                )
+            broadcast("WARN", "presidio unreachable: forwarding unfiltered (fail-open)")
+            clean_message = message
 
     # --- attachment ---
     warning_types: list[str] = []
@@ -200,17 +239,21 @@ async def submit(
         attachment_filename = attachment.filename
         attachment_content_type = attachment.content_type
 
-        try:
-            entities = await analyze_image(attachment_filename, attachment_bytes, attachment_content_type)
-        except httpx.HTTPError:
-            if FAIL_MODE == "closed":
-                broadcast("ERROR", "image: presidio-image-redactor unreachable, FAIL_MODE=closed → blocking")
-                return JSONResponse(
-                    {"error": "privacy middleware unavailable", "fail_mode": "closed"},
-                    status_code=503,
-                )
+        if middleware == "off":
             broadcast("WARN", "no middleware: forwarding attachment unfiltered")
             entities = []
+        else:
+            try:
+                entities = await analyze_image(attachment_filename, attachment_bytes, attachment_content_type)
+            except httpx.HTTPError:
+                if FAIL_MODE == "closed":
+                    broadcast("ERROR", "image: presidio-image-redactor unreachable, FAIL_MODE=closed → blocking")
+                    return JSONResponse(
+                        {"error": "privacy middleware unavailable", "fail_mode": "closed"},
+                        status_code=503,
+                    )
+                broadcast("WARN", "presidio unreachable: forwarding attachment unfiltered (fail-open)")
+                entities = []
 
         if entities:
             warning_types = sorted({e["entity_type"] for e in entities})
@@ -234,7 +277,7 @@ async def submit(
     # --- forward; X-PII-Warning reflects the attachment policy only ---
     warning_header = ",".join(warning_types) or None
 
-    form = {"name": name, "message": clean_message}
+    form = {"message": clean_message}
     if warning_header:
         form["pii_warning"] = warning_header
     files = None

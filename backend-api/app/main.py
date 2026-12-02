@@ -45,13 +45,12 @@ def health():
 
 @app.post("/submit")
 async def submit(
-    name: str = Form(...),
     message: str = Form(...),
     pii_warning: Optional[str] = Form(None),
     attachment: Optional[UploadFile] = File(None),
 ):
     sub_id = next(_ids)
-    reply = f'Thanks, {name}! We\'ve logged your message: "{message}"'
+    reply = f'Thanks! We\'ve logged your message: "{message}"'
     if attachment is not None:
         reply += " along with your attachment"
     if pii_warning:
@@ -61,7 +60,6 @@ async def submit(
 
     record = {
         "id": sub_id,
-        "name": name,
         "message": message,
         "pii_warning": pii_warning or None,
         "has_attachment": attachment is not None,

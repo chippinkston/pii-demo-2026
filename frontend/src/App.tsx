@@ -2,80 +2,20 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   openLogStream,
   setAttachmentPolicy,
-  startPresidio,
-  stopPresidio,
+  setMiddleware,
   submit,
   type Submission,
 } from "./api";
 import { BACKEND_URL } from "./config";
-import GatusBadge from "./components/GatusBadge";
 import { detectSpans, protectText, revealSpans, type RevealedSpan } from "./rampart";
 import type { ScrubResult, Span } from "@nationaldesignstudio/rampart";
 
 const SAMPLE_MESSAGE =
   "Hi, I'm Jane Doe — DOB 04/12/1981, SSN 123-45-6789. Employee ID E-88213 if you need it.";
-const SAMPLE_NAME = "Jane Doe";
 const SAMPLE_ATTACHMENT_URL = "/samples/id_scan.png";
 
 type AttachmentPolicy = "warn" | "block";
-
-interface Scenario {
-  id: number;
-  title: string;
-  rampart: boolean;
-  presidio: "stop" | "start";
-  attachment: boolean;
-  policy: AttachmentPolicy | null;
-  expect: string;
-}
-
-const SCENARIOS: Scenario[] = [
-  {
-    id: 1,
-    title: "1 · No tooling",
-    rampart: false,
-    presidio: "stop",
-    attachment: false,
-    policy: null,
-    expect: "All PII reaches the backend. Gatus shows presidio DOWN.",
-  },
-  {
-    id: 2,
-    title: "2 · Rampart only",
-    rampart: true,
-    presidio: "stop",
-    attachment: false,
-    policy: null,
-    expect: "Name/DOB/SSN redacted in the browser; Employee ID leaks through.",
-  },
-  {
-    id: 3,
-    title: "3 · Rampart + Presidio",
-    rampart: true,
-    presidio: "start",
-    attachment: false,
-    policy: null,
-    expect: "Presidio catches the Employee ID; backend receives clean text.",
-  },
-  {
-    id: 4,
-    title: "4 · Attachment passes",
-    rampart: true,
-    presidio: "start",
-    attachment: true,
-    policy: "warn",
-    expect: "Text is clean; image is forwarded with a warning (amber flag).",
-  },
-  {
-    id: 5,
-    title: "5 · Attachment rejected",
-    rampart: true,
-    presidio: "start",
-    attachment: true,
-    policy: "block",
-    expect: "Gateway returns 422; backend receives nothing.",
-  },
-];
+type MiddlewareState = "on" | "off";
 
 const PLACEHOLDER_RE = /\[[A-Z_]+_\d+\]/g;
 
@@ -134,16 +74,14 @@ function highlightRevealed(text: string, spans: RevealedSpan[]) {
 
 export default function App() {
   const [rampartEnabled, setRampartEnabled] = useState(false);
-  const [rampartReady, setRampartReady] = useState(false);
-  const [activeScenario, setActiveScenario] = useState<number | null>(null);
 
-  const [name, setName] = useState(SAMPLE_NAME);
   const [message, setMessage] = useState(SAMPLE_MESSAGE);
   const [attachment, setAttachment] = useState<File | null>(null);
   const [protectResult, setProtectResult] = useState<ScrubResult | null>(null);
   const [rawSpans, setRawSpans] = useState<Span[]>([]);
 
   const [policy, setPolicy] = useState<AttachmentPolicy>("warn");
+  const [middleware, setMiddlewareState] = useState<MiddlewareState>("off");
   const [submitting, setSubmitting] = useState(false);
   const [lastResult, setLastResult] = useState<{ ok: boolean; status: number; body: any } | null>(null);
   const [replyRaw, setReplyRaw] = useState<string | null>(null);
@@ -154,14 +92,13 @@ export default function App() {
   // network tab showing exactly one request per demo action instead of a
   // recurring background fetch.
   const [lastSubmission, setLastSubmission] = useState<Submission | null>(null);
-  const [badgeTick, setBadgeTick] = useState(0);
 
   const logRef = useRef<HTMLDivElement>(null);
 
   // Warm up the Rampart classifier in the background as soon as the page
   // loads, so the first "protect" call in the demo isn't the slow one.
   useEffect(() => {
-    protectText("warmup").then(() => setRampartReady(true));
+    protectText("warmup");
   }, []);
 
   // Recompute the "payload leaving the browser" preview whenever the
@@ -187,15 +124,6 @@ export default function App() {
     return () => source.close();
   }, []);
 
-  // This still causes a recurring request per badge (image reload, not
-  // fetch/XHR) - that's intentional, it's how the Gatus badges show a
-  // container going down/up within ~10s. See GatusBadge and the
-  // "Troubleshooting" section in README.md.
-  useEffect(() => {
-    const id = setInterval(() => setBadgeTick((t) => t + 1), 3000);
-    return () => clearInterval(id);
-  }, []);
-
   useEffect(() => {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
   }, [logLines]);
@@ -205,36 +133,25 @@ export default function App() {
     return rampartEnabled ? highlightPlaceholders(outgoingText) : highlightRaw(outgoingText, rawSpans);
   }, [outgoingText, rawSpans, rampartEnabled]);
 
-  async function runScenario(scenario: Scenario) {
-    setActiveScenario(scenario.id);
-    setRampartEnabled(scenario.rampart);
-    setLastResult(null);
-    setReplyRaw(null);
-    setReplySpans([]);
+  async function toggleRampart() {
+    setRampartEnabled((prev) => !prev);
+  }
 
-    if (scenario.presidio === "start") {
-      await startPresidio();
-    } else {
-      await stopPresidio();
-    }
-
-    if (scenario.policy) {
-      setPolicy(scenario.policy);
-      await setAttachmentPolicy(scenario.policy);
-    }
-
-    if (scenario.attachment) {
-      const resp = await fetch(SAMPLE_ATTACHMENT_URL);
-      const blob = await resp.blob();
-      setAttachment(new File([blob], "id_scan.png", { type: "image/png" }));
-    } else {
-      setAttachment(null);
-    }
+  async function toggleMiddleware() {
+    const next: MiddlewareState = middleware === "on" ? "off" : "on";
+    setMiddlewareState(next);
+    await setMiddleware(next);
   }
 
   async function handlePolicyChange(next: AttachmentPolicy) {
     setPolicy(next);
     await setAttachmentPolicy(next);
+  }
+
+  async function useSampleAttachment() {
+    const resp = await fetch(SAMPLE_ATTACHMENT_URL);
+    const blob = await resp.blob();
+    setAttachment(new File([blob], "id_scan.png", { type: "image/png" }));
   }
 
   async function handleSubmit() {
@@ -243,7 +160,7 @@ export default function App() {
     setReplySpans([]);
     try {
       const outgoing = rampartEnabled && protectResult ? protectResult.text : message;
-      const result = await submit(name, outgoing, attachment);
+      const result = await submit(outgoing, attachment);
       setLastResult(result);
       // Backend panel renders straight off this response - see api.ts and
       // backend-api/app/main.py's /submit, which now returns the full
@@ -284,47 +201,22 @@ export default function App() {
     <div className="page">
       <header className="header">
         <h1>PII Defense-in-Depth</h1>
-        <p className="subtitle">
-          Browser (Rampart) → Middleware (Presidio) → Backend, with Gatus watching every hop.
-        </p>
-        <div className="scenario-bar">
-          {SCENARIOS.map((s) => (
-            <button
-              key={s.id}
-              className={activeScenario === s.id ? "scenario-btn active" : "scenario-btn"}
-              onClick={() => runScenario(s)}
-              title={s.expect}
-            >
-              {s.title}
-            </button>
-          ))}
-        </div>
-        {activeScenario && (
-          <p className="scenario-expect">
-            Expected: {SCENARIOS.find((s) => s.id === activeScenario)?.expect}
-          </p>
-        )}
+        <p className="subtitle">Browser (Rampart) → Middleware (Presidio) → Backend.</p>
       </header>
 
       <main className="panels">
         <section className="panel">
           <div className="panel-header">
             <h2>Frontend</h2>
-            <GatusBadge endpoint="frontend" refreshKey={badgeTick} />
+            <button
+              className={rampartEnabled ? "state-pill on" : "state-pill off"}
+              onClick={toggleRampart}
+              title="Click to toggle Rampart"
+            >
+              Rampart {rampartEnabled ? "ON" : "OFF"}
+            </button>
           </div>
-          <label className="toggle-row">
-            <input
-              type="checkbox"
-              checked={rampartEnabled}
-              onChange={(e) => setRampartEnabled(e.target.checked)}
-            />
-            Rampart {rampartEnabled ? "ON" : "OFF"} {!rampartReady && "(loading model…)"}
-          </label>
 
-          <label>
-            Name
-            <input value={name} onChange={(e) => setName(e.target.value)} />
-          </label>
           <label>
             Message
             <textarea rows={4} value={message} onChange={(e) => setMessage(e.target.value)} />
@@ -337,7 +229,17 @@ export default function App() {
               onChange={(e) => setAttachment(e.target.files?.[0] ?? null)}
             />
           </label>
-          {attachment && <div className="attachment-name">📎 {attachment.name}</div>}
+          <div className="attachment-row">
+            {attachment && <span className="attachment-name">📎 {attachment.name}</span>}
+            <button className="link-btn" onClick={useSampleAttachment} type="button">
+              Use sample ID card
+            </button>
+            {attachment && (
+              <button className="link-btn" onClick={() => setAttachment(null)} type="button">
+                Clear
+              </button>
+            )}
+          </div>
 
           <div className="preview">
             <div className="preview-label">Payload leaving the browser</div>
@@ -380,8 +282,13 @@ export default function App() {
         <section className="panel">
           <div className="panel-header">
             <h2>Middleware</h2>
-            <GatusBadge endpoint="privacy-gateway" refreshKey={badgeTick} />
-            <GatusBadge endpoint="presidio-analyzer" refreshKey={badgeTick} />
+            <button
+              className={middleware === "on" ? "state-pill on" : "state-pill off"}
+              onClick={toggleMiddleware}
+              title="Click to route through Presidio, or straight to the backend"
+            >
+              Presidio {middleware === "on" ? "ON" : "OFF"}
+            </button>
           </div>
           <div className="toggle-row-static">
             Attachment policy:
@@ -417,13 +324,12 @@ export default function App() {
         <section className="panel">
           <div className="panel-header">
             <h2>Backend</h2>
-            <GatusBadge endpoint="backend-api" refreshKey={badgeTick} />
           </div>
           <div className={`verdict verdict-${verdict.color}`}>{verdict.label}</div>
           {lastSubmission ? (
             <div className="submission-card">
               <div>
-                <strong>#{lastSubmission.id}</strong> — {lastSubmission.name}
+                <strong>#{lastSubmission.id}</strong>
               </div>
               <div className="submission-message">{lastSubmission.message}</div>
               {lastSubmission.has_attachment && (
