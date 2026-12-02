@@ -1,0 +1,35 @@
+web:
+  port: 8080
+
+ui:
+  title: PII Defense-in-Depth — Gatus
+  header: PII Defense-in-Depth
+
+endpoints:
+  - name: frontend
+    group: demo
+    url: "http://frontend"
+    interval: 5s
+    conditions:
+      - "[STATUS] == 200"
+
+  - name: privacy-gateway
+    group: demo
+    url: "http://privacy-gateway:8000/health"
+    interval: 5s
+    conditions:
+      - "[STATUS] == 200"
+
+  - name: presidio-analyzer
+    group: demo
+    url: "http://presidio-analyzer:3000/health"
+    interval: 5s
+    conditions:
+      - "[STATUS] == 200"
+
+  - name: backend-api
+    group: demo
+    url: "http://backend-api:8000/health"
+    interval: 5s
+    conditions:
+      - "[STATUS] == 200"

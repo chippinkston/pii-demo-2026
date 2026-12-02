@@ -1,0 +1,99 @@
+services:
+  frontend:
+    build: ./frontend
+    container_name: pii-demo-frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - privacy-gateway
+      - backend-api
+    networks: [pii-demo]
+
+  privacy-gateway:
+    build: ./privacy-gateway
+    container_name: pii-demo-privacy-gateway
+    ports:
+      - "8081:8000"
+    environment:
+      - PRESIDIO_ANALYZER_URL=http://presidio-analyzer:3000
+      - PRESIDIO_ANONYMIZER_URL=http://presidio-anonymizer:3000
+      - PRESIDIO_IMAGE_REDACTOR_URL=http://presidio-image-redactor:3000
+      - BACKEND_URL=http://backend-api:8000
+      - FAIL_MODE=open
+      - ATTACHMENT_POLICY=warn
+    networks: [pii-demo]
+    depends_on:
+      - backend-api
+
+  # Official Presidio containers. These are started/stopped at runtime by
+  # demo-control to simulate "middleware present vs. absent" for the demo -
+  # see scenario 1 vs 3. `docker compose up` brings them up by default.
+  presidio-analyzer:
+    image: mcr.microsoft.com/presidio-analyzer:latest
+    container_name: pii-demo-presidio-analyzer
+    ports:
+      - "8082:3000"
+    networks: [pii-demo]
+
+  presidio-anonymizer:
+    image: mcr.microsoft.com/presidio-anonymizer:latest
+    container_name: pii-demo-presidio-anonymizer
+    ports:
+      - "8083:3000"
+    networks: [pii-demo]
+
+  # No official MCR image exposes per-entity results for images (the public
+  # /redact endpoint only returns a redacted image, not the entity list), so
+  # this is a thin Flask wrapper we build on top of the official
+  # presidio-image-redactor pip package, adding a /analyze route. See README
+  # "Honest limits".
+  presidio-image-redactor:
+    build: ./presidio-image-redactor
+    container_name: pii-demo-presidio-image-redactor
+    ports:
+      - "8084:3000"
+    networks: [pii-demo]
+
+  backend-api:
+    build: ./backend-api
+    container_name: pii-demo-backend-api
+    ports:
+      - "8085:8000"
+    networks: [pii-demo]
+
+  demo-control:
+    build: ./demo-control
+    container_name: pii-demo-control
+    environment:
+      - PRESIDIO_CONTAINERS=pii-demo-presidio-analyzer,pii-demo-presidio-anonymizer,pii-demo-presidio-image-redactor
+    volumes:
+      # Demo shortcut ONLY: mounting the host Docker socket lets this service
+      # start/stop the Presidio containers from the browser UI. Never do this
+      # in production - it is equivalent to root on the host. Bound to
+      # localhost only below for that reason.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    ports:
+      - "127.0.0.1:8088:8000"
+    networks: [pii-demo]
+
+  gatus:
+    image: twinproduction/gatus:latest
+    container_name: pii-demo-gatus
+    volumes:
+      - ./gatus/config.yml:/config/config.yaml:ro
+    ports:
+      - "8086:8080"
+    networks: [pii-demo]
+
+  dozzle:
+    image: amir20/dozzle:latest
+    container_name: pii-demo-dozzle
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    ports:
+      - "8087:8080"
+    networks: [pii-demo]
+
+networks:
+  pii-demo:
+    driver: bridge
