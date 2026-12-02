@@ -191,6 +191,19 @@ backend receives nothing at all for this submission.
   (`samples/id_scan.png`) is a clean, high-contrast synthetic card
   specifically so OCR works reliably in a live demo — real-world scans
   (phone photos, low light, skew) will miss more.
+- **Placeholder numbers (`[GIVEN_NAME_2]`, `[SSN_1]`) don't necessarily
+  count left-to-right, and only exist after Submit.** `guard.protect()`
+  doesn't just detect PII, it *writes* a new counter into Rampart's
+  session table for every distinct value it's given, so calling it on
+  every keystroke (for a live preview) would mint real, numbered
+  placeholders for partial text you never actually sent. The live preview
+  in the Frontend panel therefore only ever shows the entity *type*
+  (`[GIVEN_NAME]`, no number) via the non-mutating `detectSpans()`; the
+  one real `protect()` call happens exactly once, in `handleSubmit`, for
+  the final text that's actually submitted. Within that one call, Rampart
+  applies spans right-to-left internally, so a name earlier in the
+  sentence can end up with a *higher* number than one later in it - that
+  part is Rampart's own ordering, not a bug.
 
 ## Troubleshooting
 

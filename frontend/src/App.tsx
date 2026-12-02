@@ -8,7 +8,7 @@ import {
 } from "./api";
 import { BACKEND_URL } from "./config";
 import { detectSpans, protectText, revealSpans, type RevealedSpan } from "./rampart";
-import type { ScrubResult, Span } from "@nationaldesignstudio/rampart";
+import type { Span } from "@nationaldesignstudio/rampart";
 
 const SAMPLE_MESSAGE =
   "Hi, I'm Jane Doe — DOB 04/12/1981, SSN 123-45-6789. Employee ID E-88213 if you need it.";
@@ -19,7 +19,16 @@ type MiddlewareState = "on" | "off";
 
 const PLACEHOLDER_RE = /\[[A-Z_]+_\d+\]/g;
 
-function highlightRaw(text: string, spans: { start: number; end: number }[]) {
+// Builds the "payload leaving the browser" preview from detectSpans()
+// alone - never from guard.protect(). protect() doesn't just detect, it
+// *writes* a new counter into Rampart's session table for every distinct
+// substring it's given, so calling it on every keystroke (as the user
+// types a name letter by letter) mints a pile of real, numbered
+// placeholders for text that was never actually sent anywhere. Here we
+// only ever show the label, not a real `[GIVEN_NAME_7]`-style token - the
+// real, numbered placeholder is only minted once, in handleSubmit, for
+// the text that actually goes out.
+function highlightPreview(text: string, spans: Span[], rampartEnabled: boolean) {
   if (spans.length === 0) return [text];
   const sorted = [...spans].sort((a, b) => a.start - b.start);
   const parts: (string | JSX.Element)[] = [];
@@ -27,8 +36,8 @@ function highlightRaw(text: string, spans: { start: number; end: number }[]) {
   sorted.forEach((s, i) => {
     if (s.start > cursor) parts.push(text.slice(cursor, s.start));
     parts.push(
-      <mark className="pii-raw" key={`raw-${i}`}>
-        {text.slice(s.start, s.end)}
+      <mark className={rampartEnabled ? "pii-redacted" : "pii-raw"} key={`prev-${i}`}>
+        {rampartEnabled ? `[${s.label}]` : text.slice(s.start, s.end)}
       </mark>,
     );
     cursor = s.end;
@@ -77,7 +86,6 @@ export default function App() {
 
   const [message, setMessage] = useState(SAMPLE_MESSAGE);
   const [attachment, setAttachment] = useState<File | null>(null);
-  const [protectResult, setProtectResult] = useState<ScrubResult | null>(null);
   const [rawSpans, setRawSpans] = useState<Span[]>([]);
 
   const [policy, setPolicy] = useState<AttachmentPolicy>("warn");
@@ -102,13 +110,11 @@ export default function App() {
   }, []);
 
   // Recompute the "payload leaving the browser" preview whenever the
-  // message changes. We always run Rampart's detector (it's free/local) so
-  // we can show *what would be caught* even with the toggle off.
+  // message changes. detectSpans() only detects (local heuristics + NER);
+  // it never touches Rampart's session table, so typing freely here never
+  // mints real placeholder numbers - see highlightPreview above.
   useEffect(() => {
     let cancelled = false;
-    protectText(message).then((res) => {
-      if (!cancelled) setProtectResult(res);
-    });
     detectSpans(message).then((spans) => {
       if (!cancelled) setRawSpans(spans);
     });
@@ -128,10 +134,9 @@ export default function App() {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
   }, [logLines]);
 
-  const outgoingText = rampartEnabled && protectResult ? protectResult.text : message;
   const highlightedPreview = useMemo(() => {
-    return rampartEnabled ? highlightPlaceholders(outgoingText) : highlightRaw(outgoingText, rawSpans);
-  }, [outgoingText, rawSpans, rampartEnabled]);
+    return highlightPreview(message, rawSpans, rampartEnabled);
+  }, [message, rawSpans, rampartEnabled]);
 
   async function toggleRampart() {
     setRampartEnabled((prev) => !prev);
@@ -159,7 +164,12 @@ export default function App() {
     setReplyRaw(null);
     setReplySpans([]);
     try {
-      const outgoing = rampartEnabled && protectResult ? protectResult.text : message;
+      // The one real, mutating protect() call: this is what actually mints
+      // this submission's placeholder numbers in Rampart's session table
+      // (and what reveal() below will look them up against). Everything
+      // before this point (the live preview) only ever used the
+      // non-mutating detectSpans().
+      const outgoing = rampartEnabled ? (await protectText(message)).text : message;
       const result = await submit(outgoing, attachment);
       setLastResult(result);
       // Backend panel renders straight off this response - see api.ts and
@@ -242,11 +252,14 @@ export default function App() {
           </div>
 
           <div className="preview">
-            <div className="preview-label">Payload leaving the browser</div>
+            <div className="preview-label">Payload leaving the browser (preview)</div>
             <div className="preview-text">{highlightedPreview}</div>
             <div className="legend">
               <span className="pii-raw legend-swatch" /> raw PII &nbsp;
-              <span className="pii-redacted legend-swatch" /> Rampart replacement
+              <span className="pii-redacted legend-swatch" /> Rampart would redact this
+              <br />
+              Shown by type only (e.g. <code>[GIVEN_NAME]</code>) while you type - the actual
+              numbered placeholder (<code>[GIVEN_NAME_3]</code>) is only minted on Submit.
             </div>
           </div>
 
