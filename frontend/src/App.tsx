@@ -6,7 +6,7 @@ import {
   submit,
   type Submission,
 } from "./api";
-import { BACKEND_URL } from "./config";
+import { BACKEND_URL, RAMPART_LAB_URL } from "./config";
 import { detectSpans, protectText, revealSpans, type RevealedSpan } from "./rampart";
 import type { Span } from "@nationaldesignstudio/rampart";
 
@@ -210,7 +210,12 @@ export default function App() {
   return (
     <div className="page">
       <header className="header">
-        <h1>PII Defense-in-Depth</h1>
+        <div className="title-row">
+          <h1>PII Defense-in-Depth</h1>
+          <a href={RAMPART_LAB_URL} target="_blank" rel="noreferrer" className="lab-link-btn">
+            Open Rampart Lab ↗
+          </a>
+        </div>
         <p className="subtitle">Browser (Rampart) → Middleware (Presidio) → Backend.</p>
       </header>
 
@@ -225,6 +230,9 @@ export default function App() {
             >
               Rampart {rampartEnabled ? "ON" : "OFF"}
             </button>
+            <a href={RAMPART_LAB_URL} target="_blank" rel="noreferrer" className="lab-link small">
+              test in Rampart Lab ↗
+            </a>
           </div>
 
           <label>

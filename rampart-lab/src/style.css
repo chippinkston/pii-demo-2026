@@ -1,0 +1,263 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #0f1115;
+  color: #eaeaea;
+}
+
+.page {
+  max-width: 1500px;
+  margin: 0 auto;
+  padding: 1.5rem;
+}
+
+h1 {
+  margin: 0 0 0.25rem;
+}
+
+.subtitle {
+  margin: 0 0 1rem;
+  color: #9aa0a6;
+  font-size: 0.9rem;
+}
+
+.subtitle code {
+  color: #c8ccd1;
+}
+
+.status {
+  background: #1b1e24;
+  border: 1px solid #333945;
+  border-radius: 8px;
+  padding: 0.5rem 0.8rem;
+  font-size: 0.85rem;
+  color: #e8c468;
+  margin-bottom: 1rem;
+}
+
+.status.ready {
+  color: #8fe3a8;
+  border-color: #1b4430;
+  background: #122017;
+}
+
+.presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+}
+
+.preset-btn {
+  font-size: 0.78rem;
+  padding: 0.3rem 0.6rem;
+}
+
+.preset-btn.flagged {
+  border-color: #5c2a2a;
+  color: #ff9a9a;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: 1fr 1.3fr 1fr;
+  gap: 1rem;
+}
+
+@media (max-width: 1100px) {
+  .columns {
+    grid-template-columns: 1fr;
+  }
+}
+
+.col {
+  background: #171a1f;
+  border: 1px solid #272b33;
+  border-radius: 12px;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+h3 {
+  margin: 0 0 0.3rem;
+  font-size: 0.85rem;
+  color: #9aa0a6;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.live-badge {
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  background: #123322;
+  color: #7fe3a8;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  font-weight: 600;
+  vertical-align: middle;
+  margin-left: 0.4rem;
+}
+
+textarea {
+  background: #0f1115;
+  border: 1px solid #333945;
+  border-radius: 6px;
+  color: #eaeaea;
+  padding: 0.6rem;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 0.9rem;
+  resize: vertical;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  font-size: 0.85rem;
+}
+
+button {
+  background: #1b1e24;
+  border: 1px solid #3a3f4a;
+  color: #eaeaea;
+  padding: 0.4rem 0.8rem;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
+button:hover {
+  border-color: #4c8dff;
+}
+
+.hint {
+  font-size: 0.78rem;
+  color: #9aa0a6;
+  margin: 0;
+  line-height: 1.4;
+}
+
+.pipeline-block {
+  background: #0f1115;
+  border: 1px solid #272b33;
+  border-radius: 8px;
+  padding: 0.6rem;
+}
+
+.span-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.8rem;
+}
+
+.span-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  padding: 0.3rem 0.4rem;
+  border-radius: 4px;
+  background: #171a1f;
+}
+
+.span-row .label {
+  font-weight: 600;
+  padding: 0.05rem 0.4rem;
+  border-radius: 4px;
+  font-size: 0.72rem;
+}
+
+.span-row.keep .label {
+  background: #123322;
+  color: #7fe3a8;
+}
+
+.span-row.redact .label {
+  background: #3a1f1f;
+  color: #ff9a9a;
+}
+
+.span-row .text {
+  font-family: ui-monospace, Menlo, monospace;
+  color: #c8ccd1;
+}
+
+.span-row .score {
+  margin-left: auto;
+  font-family: ui-monospace, Menlo, monospace;
+  color: #9aa0a6;
+}
+
+.span-row .source {
+  font-size: 0.7rem;
+  color: #7fb4ff;
+  border: 1px solid #333945;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+}
+
+.span-row .verdict {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.empty {
+  color: #6a6f78;
+  font-style: italic;
+  font-size: 0.8rem;
+}
+
+.token-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  font-size: 0.75rem;
+  font-family: ui-monospace, Menlo, monospace;
+}
+
+.token-chip {
+  background: #171a1f;
+  border: 1px solid #333945;
+  border-radius: 4px;
+  padding: 0.15rem 0.4rem;
+}
+
+.token-chip .tag {
+  color: #e8c468;
+}
+
+.preview-box {
+  background: #0f1115;
+  border: 1px solid #272b33;
+  border-radius: 8px;
+  padding: 0.6rem;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  min-height: 80px;
+}
+
+mark.ph {
+  background: #142848;
+  color: #7fb4ff;
+  padding: 0 2px;
+  border-radius: 3px;
+}

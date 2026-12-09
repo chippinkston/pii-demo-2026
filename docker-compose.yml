@@ -1,19 +1,33 @@
 services:
+  # Single entry point - path-routes to every other browser-facing service
+  # by Docker service name (see edge/nginx.conf), so nothing here depends on
+  # being reached at localhost: this is the only port you need to publish
+  # or proxy to reach the whole demo from anywhere.
+  edge:
+    build: ./edge
+    container_name: pii-demo-edge
+    ports:
+      - "8080:80"
+    depends_on:
+      - frontend
+      - privacy-gateway
+      - backend-api
+      - rampart-lab
+    networks: [pii-demo]
+
+  # No longer published - reached only through `edge`, above.
   frontend:
     build: ./frontend
     container_name: pii-demo-frontend
-    ports:
-      - "8080:80"
     depends_on:
       - privacy-gateway
       - backend-api
     networks: [pii-demo]
 
+  # No longer published - reached only through `edge`, above.
   privacy-gateway:
     build: ./privacy-gateway
     container_name: pii-demo-privacy-gateway
-    ports:
-      - "8081:8000"
     environment:
       - PRESIDIO_ANALYZER_URL=http://presidio-analyzer:3000
       - PRESIDIO_ANONYMIZER_URL=http://presidio-anonymizer:3000
@@ -60,11 +74,10 @@ services:
       - "8084:3000"
     networks: [pii-demo]
 
+  # No longer published - reached only through `edge`, above.
   backend-api:
     build: ./backend-api
     container_name: pii-demo-backend-api
-    ports:
-      - "8085:8000"
     networks: [pii-demo]
 
   dozzle:
@@ -74,6 +87,15 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     ports:
       - "8087:8080"
+    networks: [pii-demo]
+
+  # Standalone Rampart test bench - no backend, no gateway, nothing else
+  # in the request path. Runs entirely client-side; this container just
+  # serves the static build. See rampart-lab/README.md. No longer
+  # published - reached only through `edge`, above, at /rampart-lab/.
+  rampart-lab:
+    build: ./rampart-lab
+    container_name: pii-demo-rampart-lab
     networks: [pii-demo]
 
 networks:

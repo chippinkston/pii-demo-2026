@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Rampart Lab</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <h1>Rampart Lab</h1>
+        <p class="subtitle">
+          Standalone test bench for <code>@nationaldesignstudio/rampart</code> - not wired into the demo's
+          request chain (no gateway, no backend). Everything here runs in this tab.
+        </p>
+      </header>
+
+      <div class="status" id="status">Loading Rampart's model…</div>
+
+      <div class="presets" id="presets"></div>
+
+      <main class="columns">
+        <section class="col">
+          <h2>Input</h2>
+          <textarea id="input" rows="12" placeholder="Type or paste test text here…"></textarea>
+          <div class="controls">
+            <button id="resetSession">Reset session</button>
+            <label><input type="checkbox" id="showRawTokens" /> Show raw token tags</label>
+          </div>
+          <p class="hint">
+            "Reset session" discards the current guard and starts a fresh one - placeholder counters
+            (<code>_1</code>, <code>_2</code>, …) restart from zero. <code>protect()</code> mutates its session
+            table on every call (see the right-hand panel), so expect numbers to climb as you type; that's real
+            behavior, not a bug in this page.
+          </p>
+        </section>
+
+        <section class="col">
+          <h2>What Rampart detected</h2>
+          <div class="pipeline-block">
+            <h3>Heuristic spans (regex/validator-backed, score = 1.0)</h3>
+            <div id="heuristicSpans" class="span-list"></div>
+          </div>
+          <div class="pipeline-block">
+            <h3>NER spans (model, before merge)</h3>
+            <div id="nerSpans" class="span-list"></div>
+          </div>
+          <div class="pipeline-block">
+            <h3>Merged spans → kept or redacted</h3>
+            <div id="mergedSpans" class="span-list"></div>
+          </div>
+          <div class="pipeline-block" id="rawTokensBlock" hidden>
+            <h3>Raw per-token tags (aggregation_strategy: "none")</h3>
+            <p class="hint">
+              This is the model's actual output before Rampart's own span-merging runs. If a merged span above
+              looks too wide, compare it against this - the model itself often only tags a handful of isolated
+              word-tokens; a wide span is usually Rampart's merge logic bridging a gap, not the model extending
+              its prediction across that gap.
+            </p>
+            <div id="rawTokens" class="token-list"></div>
+          </div>
+        </section>
+
+        <section class="col">
+          <h2><code>protect()</code> output <span class="live-badge">live</span></h2>
+          <div class="preview-box" id="protectOutput"></div>
+          <h3>Placeholders minted this call</h3>
+          <div id="placeholderList" class="span-list"></div>
+        </section>
+      </main>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
