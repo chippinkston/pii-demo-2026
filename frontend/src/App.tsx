@@ -142,6 +142,21 @@ export default function App() {
     setRampartEnabled((prev) => !prev);
   }
 
+  async function handleReset() {
+    setRampartEnabled(false);
+    setMessage("");
+    setAttachment(null);
+    setRawSpans([]);
+    setSubmitting(false);
+    setLastResult(null);
+    setReplyRaw(null);
+    setReplySpans([]);
+    setLastSubmission(null);
+    setPolicy("warn");
+    setMiddlewareState("off");
+    await Promise.all([setAttachmentPolicy("warn"), setMiddleware("off")]);
+  }
+
   async function toggleMiddleware() {
     const next: MiddlewareState = middleware === "on" ? "off" : "on";
     setMiddlewareState(next);
@@ -212,6 +227,9 @@ export default function App() {
       <header className="header">
         <div className="title-row">
           <h1>PII Defense-in-Depth</h1>
+          <button className="lab-link-btn" onClick={handleReset} type="button">
+            Reset
+          </button>
           <a href={RAMPART_LAB_URL} target="_blank" rel="noreferrer" className="lab-link-btn">
             Open Rampart Lab ↗
           </a>
@@ -230,9 +248,6 @@ export default function App() {
             >
               Rampart {rampartEnabled ? "ON" : "OFF"}
             </button>
-            <a href={RAMPART_LAB_URL} target="_blank" rel="noreferrer" className="lab-link small">
-              test in Rampart Lab ↗
-            </a>
           </div>
 
           <label>

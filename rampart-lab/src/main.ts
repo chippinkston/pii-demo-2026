@@ -66,7 +66,6 @@ const PRESETS: { label: string; text: string; flagged?: boolean }[] = [
   },
 ];
 
-const statusEl = document.getElementById("status") as HTMLDivElement;
 const inputEl = document.getElementById("input") as HTMLTextAreaElement;
 const resetBtn = document.getElementById("resetSession") as HTMLButtonElement;
 const showRawTokensEl = document.getElementById("showRawTokens") as HTMLInputElement;
@@ -82,33 +81,54 @@ const placeholderListEl = document.getElementById("placeholderList") as HTMLDivE
 let classifier: TokenClassifier | null = null;
 let guard: Awaited<ReturnType<typeof createGuard>> | null = null;
 
-const presetsEl = document.getElementById("presets") as HTMLDivElement;
-presetsEl.innerHTML = PRESETS.map(
-  (p, i) => `<button class="preset-btn${p.flagged ? " flagged" : ""}" data-i="${i}">${p.label}</button>`,
-).join("");
-presetsEl.addEventListener("click", (e) => {
-  const btn = (e.target as HTMLElement).closest("button[data-i]") as HTMLButtonElement | null;
-  if (!btn) return;
-  const preset = PRESETS[Number(btn.dataset.i)];
-  inputEl.value = preset.text;
-  runAll();
-});
+const presetsGoodEl = document.getElementById("presetsGood") as HTMLDivElement;
+const presetsBadEl = document.getElementById("presetsBad") as HTMLDivElement;
+
+function renderPresetGroup(el: HTMLDivElement, indices: number[]) {
+  el.innerHTML = indices
+    .map(
+      (i) =>
+        `<button class="preset-btn${PRESETS[i].flagged ? " flagged" : ""}" data-i="${i}">${PRESETS[i].label}</button>`,
+    )
+    .join("");
+  el.addEventListener("click", (e) => {
+    const btn = (e.target as HTMLElement).closest("button[data-i]") as HTMLButtonElement | null;
+    if (!btn) return;
+    const preset = PRESETS[Number(btn.dataset.i)];
+    inputEl.value = preset.text;
+    runAll();
+  });
+}
+
+renderPresetGroup(
+  presetsGoodEl,
+  PRESETS.map((_, i) => i).filter((i) => !PRESETS[i].flagged),
+);
+renderPresetGroup(
+  presetsBadEl,
+  PRESETS.map((_, i) => i).filter((i) => PRESETS[i].flagged),
+);
 
 async function init() {
   const [clf, g] = await Promise.all([loadNerClassifier({ device: "wasm" }), createGuard({ device: "wasm" })]);
   classifier = clf;
   guard = g;
-  statusEl.textContent = "Rampart model loaded - running live.";
-  statusEl.classList.add("ready");
   inputEl.value = PRESETS[1].text;
   await runAll();
 }
 
 function newGuard() {
   guard = null;
+  resetBtn.disabled = true;
+  resetBtn.textContent = "Resetting…";
   createGuard({ device: "wasm" }).then((g) => {
     guard = g;
+    resetBtn.disabled = false;
+    resetBtn.textContent = "Reset session ✓ (counters restarted)";
     runAll();
+    window.setTimeout(() => {
+      resetBtn.textContent = "Reset session";
+    }, 1500);
   });
 }
 

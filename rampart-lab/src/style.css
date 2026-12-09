@@ -33,20 +33,8 @@ h1 {
   color: #c8ccd1;
 }
 
-.status {
-  background: #1b1e24;
-  border: 1px solid #333945;
-  border-radius: 8px;
-  padding: 0.5rem 0.8rem;
-  font-size: 0.85rem;
-  color: #e8c468;
-  margin-bottom: 1rem;
-}
-
-.status.ready {
-  color: #8fe3a8;
-  border-color: #1b4430;
-  background: #122017;
+.presets-group {
+  margin-bottom: 0.8rem;
 }
 
 .presets {

@@ -10,15 +10,16 @@
     <div class="page">
       <header>
         <h1>Rampart Lab</h1>
-        <p class="subtitle">
-          Standalone test bench for <code>@nationaldesignstudio/rampart</code> - not wired into the demo's
-          request chain (no gateway, no backend). Everything here runs in this tab.
-        </p>
       </header>
 
-      <div class="status" id="status">Loading Rampart's model…</div>
-
-      <div class="presets" id="presets"></div>
+      <div class="presets-group">
+        <h3>Good — clean / baseline</h3>
+        <div class="presets" id="presetsGood"></div>
+      </div>
+      <div class="presets-group">
+        <h3>Bad — confirmed bugs</h3>
+        <div class="presets" id="presetsBad"></div>
+      </div>
 
       <main class="columns">
         <section class="col">
