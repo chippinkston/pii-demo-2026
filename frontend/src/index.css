@@ -53,13 +53,6 @@ body {
   background: #1d2a44;
 }
 
-.lab-link.small {
-  color: #7fb4ff;
-  text-decoration: underline;
-  font-size: 0.75rem;
-  margin-left: 0.3rem;
-}
-
 .panels {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -206,13 +199,6 @@ input[type="file"] {
   white-space: pre-wrap;
 }
 
-mark.pii-raw {
-  background: #4a1b1f;
-  color: #ff8a8a;
-  padding: 0 2px;
-  border-radius: 3px;
-}
-
 mark.pii-redacted {
   background: #142848;
   color: #7fb4ff;
@@ -229,10 +215,6 @@ mark.pii-revealed {
 
 .reply-block {
   margin-top: 0.4rem;
-}
-
-.reply-label-second {
-  margin-top: 0.6rem;
 }
 
 .legend {
@@ -280,61 +262,32 @@ mark.pii-revealed {
   color: #ff9a9a;
 }
 
-.log-tail {
-  background: #000;
-  border-radius: 8px;
-  padding: 0.5rem;
-  height: 220px;
-  overflow-y: auto;
-  font-family: ui-monospace, Menlo, monospace;
-  font-size: 0.72rem;
-}
-
-.log-line {
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
-.log-info {
-  color: #8fa8c8;
-}
-
-.log-warn {
-  color: #e8c468;
-}
-
-.log-error {
-  color: #ff8a8a;
-}
-
-.verdict {
-  padding: 0.6rem;
-  border-radius: 8px;
+.verdict-pill {
+  flex-shrink: 0;
+  font-size: 0.75rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
   font-weight: 600;
-  text-align: center;
+  white-space: nowrap;
 }
 
-.verdict-grey {
+.badge-grey {
   background: #262a31;
   color: #c8ccd1;
 }
 
-.verdict-green {
+.badge-green {
   background: #12331f;
   color: #8fe3a8;
 }
 
-.verdict-amber {
+.badge-amber,
+.badge-amber-block {
   background: #3a2f12;
   color: #e8c468;
 }
 
-.verdict-amber-block {
-  background: #3a2f12;
-  color: #e8c468;
-}
-
-.verdict-red {
+.badge-red {
   background: #3a1f1f;
   color: #ff9a9a;
 }

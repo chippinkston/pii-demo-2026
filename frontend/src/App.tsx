@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   openLogStream,
   setAttachmentPolicy,
@@ -17,7 +17,10 @@ const SAMPLE_ATTACHMENT_URL = "/samples/id_scan.png";
 type AttachmentPolicy = "warn" | "block";
 type MiddlewareState = "on" | "off";
 
-const PLACEHOLDER_RE = /\[[A-Z_]+_\d+\]/g;
+// Matches both Rampart's `[GIVEN_NAME_1]`-style placeholders and Presidio's
+// `<ENTITY_TYPE>`-style tokens, since the middleware and backend panels can
+// show either depending on which layers were on for a given submission.
+const PLACEHOLDER_RE = /\[[A-Z_]+_\d+\]|<[A-Z_]+>/g;
 
 // Builds the "payload leaving the browser" preview from detectSpans()
 // alone - never from guard.protect(). protect() doesn't just detect, it
@@ -27,8 +30,9 @@ const PLACEHOLDER_RE = /\[[A-Z_]+_\d+\]/g;
 // placeholders for text that was never actually sent anywhere. Here we
 // only ever show the label, not a real `[GIVEN_NAME_7]`-style token - the
 // real, numbered placeholder is only minted once, in handleSubmit, for
-// the text that actually goes out.
-function highlightPreview(text: string, spans: Span[], rampartEnabled: boolean) {
+// the text that actually goes out. Only rendered while Rampart is enabled
+// (see the preview block below), so every span shown here is redacted.
+function highlightPreview(text: string, spans: Span[]) {
   if (spans.length === 0) return [text];
   const sorted = [...spans].sort((a, b) => a.start - b.start);
   const parts: (string | JSX.Element)[] = [];
@@ -36,8 +40,8 @@ function highlightPreview(text: string, spans: Span[], rampartEnabled: boolean) 
   sorted.forEach((s, i) => {
     if (s.start > cursor) parts.push(text.slice(cursor, s.start));
     parts.push(
-      <mark className={rampartEnabled ? "pii-redacted" : "pii-raw"} key={`prev-${i}`}>
-        {rampartEnabled ? `[${s.label}]` : text.slice(s.start, s.end)}
+      <mark className="pii-redacted" key={`prev-${i}`}>
+        [{s.label}]
       </mark>,
     );
     cursor = s.end;
@@ -92,16 +96,14 @@ export default function App() {
   const [middleware, setMiddlewareState] = useState<MiddlewareState>("off");
   const [submitting, setSubmitting] = useState(false);
   const [lastResult, setLastResult] = useState<{ ok: boolean; status: number; body: any } | null>(null);
+  const [lastOutgoing, setLastOutgoing] = useState<string | null>(null);
   const [replyRaw, setReplyRaw] = useState<string | null>(null);
   const [replySpans, setReplySpans] = useState<RevealedSpan[]>([]);
 
-  const [logLines, setLogLines] = useState<string[]>([]);
   // Set directly from each /submit response - never polled. Keeps the
   // network tab showing exactly one request per demo action instead of a
   // recurring background fetch.
   const [lastSubmission, setLastSubmission] = useState<Submission | null>(null);
-
-  const logRef = useRef<HTMLDivElement>(null);
 
   // Warm up the Rampart classifier in the background as soon as the page
   // loads, so the first "protect" call in the demo isn't the slow one.
@@ -123,20 +125,20 @@ export default function App() {
     };
   }, [message]);
 
+  // privacy-gateway's log tail used to render as its own scrolling list in
+  // the Middleware panel; that's gone (see the panel below), but the stream
+  // is still worth having - it just belongs in the browser console with
+  // everything else, not as a second log UI next to the devtools one.
   useEffect(() => {
     const source = openLogStream((line) => {
-      setLogLines((prev) => [...prev.slice(-199), line]);
+      console.log("%c[privacy-gateway]", "color:#7fb4ff", line);
     });
     return () => source.close();
   }, []);
 
-  useEffect(() => {
-    logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
-  }, [logLines]);
-
   const highlightedPreview = useMemo(() => {
-    return highlightPreview(message, rawSpans, rampartEnabled);
-  }, [message, rawSpans, rampartEnabled]);
+    return highlightPreview(message, rawSpans);
+  }, [message, rawSpans]);
 
   async function toggleRampart() {
     setRampartEnabled((prev) => !prev);
@@ -149,6 +151,7 @@ export default function App() {
     setRawSpans([]);
     setSubmitting(false);
     setLastResult(null);
+    setLastOutgoing(null);
     setReplyRaw(null);
     setReplySpans([]);
     setLastSubmission(null);
@@ -185,6 +188,7 @@ export default function App() {
       // before this point (the live preview) only ever used the
       // non-mutating detectSpans().
       const outgoing = rampartEnabled ? (await protectText(message)).text : message;
+      setLastOutgoing(outgoing);
       const result = await submit(outgoing, attachment);
       setLastResult(result);
       // Backend panel renders straight off this response - see api.ts and
@@ -209,16 +213,26 @@ export default function App() {
     }
   }
 
-  let verdict: { color: string; label: string } = { color: "grey", label: "Nothing received yet" };
+  // `badge` is the compact header pill; `detail` is its hover tooltip, since
+  // the old full-width verdict banner no longer has room to spell this out.
+  let verdict: { color: string; badge: string; detail: string } = {
+    color: "grey",
+    badge: "No data",
+    detail: "Nothing received yet",
+  };
   if (lastResult && !lastResult.ok) {
-    verdict = { color: "amber-block", label: `Blocked (${lastResult.status}) — nothing reached the backend` };
+    verdict = {
+      color: "amber-block",
+      badge: "Blocked",
+      detail: `Blocked (${lastResult.status}) — nothing reached the backend`,
+    };
   } else if (lastSubmission) {
     if (lastSubmission.pii_warning) {
-      verdict = { color: "amber", label: `Flagged: ${lastSubmission.pii_warning}` };
+      verdict = { color: "amber", badge: "Flagged", detail: `Flagged: ${lastSubmission.pii_warning}` };
     } else if (/\d{3}-\d{2}-\d{4}|E-\d{5}/.test(lastSubmission.message)) {
-      verdict = { color: "red", label: "PII reached the backend" };
+      verdict = { color: "red", badge: "PII Found", detail: "PII reached the backend" };
     } else {
-      verdict = { color: "green", label: "Clean" };
+      verdict = { color: "green", badge: "Clean", detail: "Clean" };
     }
   }
 
@@ -274,17 +288,15 @@ export default function App() {
             )}
           </div>
 
-          <div className="preview">
-            <div className="preview-label">Payload leaving the browser (preview)</div>
-            <div className="preview-text">{highlightedPreview}</div>
-            <div className="legend">
-              <span className="pii-raw legend-swatch" /> raw PII &nbsp;
-              <span className="pii-redacted legend-swatch" /> Rampart would redact this
-              <br />
-              Shown by type only (e.g. <code>[GIVEN_NAME]</code>) while you type - the actual
-              numbered placeholder (<code>[GIVEN_NAME_3]</code>) is only minted on Submit.
+          {rampartEnabled && (
+            <div className="preview">
+              <div className="preview-label">Payload leaving the browser (preview)</div>
+              <div className="preview-text">{highlightedPreview}</div>
+              <div className="legend">
+                <span className="pii-redacted legend-swatch" /> Rampart would redact this
+              </div>
             </div>
-          </div>
+          )}
 
           <button className="submit-btn" onClick={handleSubmit} disabled={submitting}>
             {submitting ? "Submitting…" : "Submit"}
@@ -302,12 +314,9 @@ export default function App() {
 
           {replyRaw && (
             <div className="preview reply-block">
-              <div className="preview-label">Reply from backend — over the wire</div>
-              <div className="preview-text">{highlightPlaceholders(replyRaw)}</div>
-              <div className="preview-label reply-label-second">Shown to you — after Rampart's reveal()</div>
+              <div className="preview-label">Reply from backend — after Rampart's reveal()</div>
               <div className="preview-text">{highlightRevealed(replyRaw, replySpans)}</div>
               <div className="legend">
-                <span className="pii-redacted legend-swatch" /> placeholder, as sent over the wire &nbsp;
                 <span className="pii-revealed legend-swatch" /> revealed locally — the real value never
                 crossed the network
               </div>
@@ -341,27 +350,34 @@ export default function App() {
               block
             </button>
           </div>
-          <div className="log-tail" ref={logRef}>
-            {logLines.length === 0 && <div className="log-line log-info">(waiting for gateway logs…)</div>}
-            {logLines.map((line, i) => (
-              <div
-                key={i}
-                className={
-                  "log-line " +
-                  (line.includes(" WARN ") ? "log-warn" : line.includes(" ERROR ") ? "log-error" : "log-info")
-                }
-              >
-                {line}
-              </div>
-            ))}
+          <div className="preview">
+            <div className="preview-label">Received from Frontend</div>
+            <div className="preview-text">
+              {lastOutgoing ? highlightPlaceholders(lastOutgoing) : <span className="empty-inbox">Nothing received yet.</span>}
+            </div>
+          </div>
+
+          <div className="preview">
+            <div className="preview-label">Sent to Backend</div>
+            <div className="preview-text">
+              {lastResult && !lastResult.ok ? (
+                <span className="empty-inbox">Blocked — nothing reached the backend.</span>
+              ) : lastSubmission ? (
+                highlightPlaceholders(lastSubmission.message)
+              ) : (
+                <span className="empty-inbox">Nothing sent yet.</span>
+              )}
+            </div>
           </div>
         </section>
 
         <section className="panel">
           <div className="panel-header">
             <h2>Backend</h2>
+            <span className={`verdict-pill badge-${verdict.color}`} title={verdict.detail}>
+              {verdict.badge}
+            </span>
           </div>
-          <div className={`verdict verdict-${verdict.color}`}>{verdict.label}</div>
           {lastSubmission ? (
             <div className="submission-card">
               <div>
@@ -381,6 +397,16 @@ export default function App() {
             </div>
           ) : (
             <div className="empty-inbox">No submissions yet.</div>
+          )}
+
+          {replyRaw && (
+            <div className="preview reply-block">
+              <div className="preview-label">Reply sent back — over the wire</div>
+              <div className="preview-text">{highlightPlaceholders(replyRaw)}</div>
+              <div className="legend">
+                <span className="pii-redacted legend-swatch" /> placeholder, as sent over the wire
+              </div>
+            </div>
           )}
         </section>
       </main>

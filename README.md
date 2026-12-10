@@ -11,10 +11,11 @@ unfiltered). One browser page drives the whole demo.
 
 It's a round trip, not just one-way redaction: the backend's reply only ever
 sees (and only ever echoes back) placeholders - Rampart's `[GIVEN_NAME_1]`,
-`[SSN_1]` style tokens, or Presidio's `<ENTITY_TYPE>` tokens. The Frontend
-panel shows that reply twice: once exactly as it crossed the network, and
-once after the browser's Rampart guard looks its own placeholders up in its
-local session table and swaps the real values back in for display - a
+`[SSN_1]` style tokens, or Presidio's `<ENTITY_TYPE>` tokens. That reply is
+shown twice, split across the two panels on either side of it: the Backend
+panel shows it exactly as it crossed the network, and the Frontend panel
+shows it after the browser's Rampart guard looks its own placeholders up in
+its local session table and swaps the real values back in for display - a
 lookup that, like the redaction itself, never leaves the browser. Presidio's
 `<ENTITY_TYPE>` tokens are not in that table and are never swapped back:
 Presidio's anonymization is one-way and server-side, Rampart's is two-way
@@ -106,8 +107,10 @@ directly instead of a preset button:
 Rampart OFF, Presidio OFF, no attachment. Submit.
 **Say:** "This is the baseline — nothing between the user and the backend."
 **Expect:** the raw message (name, DOB, SSN, employee ID) lands in the
-backend inbox untouched. The Middleware log tail shows `no middleware:
-forwarding unfiltered` — Presidio was never called.
+backend inbox untouched. The Middleware panel's "Received from Frontend" and
+"Sent to Backend" blocks are identical - nothing changed in transit. The
+browser console shows `no middleware: forwarding unfiltered` — Presidio was
+never called.
 
 ### 2 · Rampart only
 Click Rampart ON (leave Presidio OFF). Submit.
@@ -125,17 +128,20 @@ Click Presidio ON too (Rampart stays ON). Submit.
 **Expect:** the gateway's `/analyze` call catches `EMPLOYEE_ID` via the
 custom recognizer, and `DATE_TIME` via Presidio's own default recognizer
 (the DOB that both Rampart and a plain regex might miss), anonymizes
-everything, and the backend receives a fully clean message. The log tail
-in the Middleware panel shows the catch.
-**Then point at the reply.** Scroll to "Reply from backend" in the
-Frontend panel: over the wire it's all placeholders
-(`[GIVEN_NAME_1]`, `[SSN_1]`, `<DATE_TIME>`, `<EMPLOYEE_ID>`) - the backend
-never saw a real name or SSN to echo back. "Shown to you" swaps
-`[GIVEN_NAME_1]`/`[SSN_1]` back to the real values, but leaves
-`<DATE_TIME>`/`<EMPLOYEE_ID>` alone. That's the tell: Rampart's
-placeholders are reversible locally because the mapping lives in the
-browser tab; Presidio's anonymization is one-way, so there is nothing to
-reverse even if you wanted to.
+everything, and the backend receives a fully clean message. Compare the
+Middleware panel's "Received from Frontend" (Rampart's placeholders only)
+against "Sent to Backend" (Presidio's `<ENTITY_TYPE>` tokens added on top) to
+show the gateway's own catch; the browser console has the same detail as a
+log line.
+**Then point at the reply**, which is split across the last two panels: the
+Backend panel's "Reply sent back — over the wire" shows it's all
+placeholders (`[GIVEN_NAME_1]`, `[SSN_1]`, `<DATE_TIME>`, `<EMPLOYEE_ID>`) -
+the backend never saw a real name or SSN to echo back. The Frontend panel's
+"Reply from backend — after Rampart's reveal()" swaps `[GIVEN_NAME_1]`/
+`[SSN_1]` back to the real values, but leaves `<DATE_TIME>`/`<EMPLOYEE_ID>`
+alone. That's the tell: Rampart's placeholders are reversible locally
+because the mapping lives in the browser tab; Presidio's anonymization is
+one-way, so there is nothing to reverse even if you wanted to.
 
 ### 4 · Attachment passes (warn)
 Click "Use sample ID card" (Rampart ON, Presidio ON, policy already
@@ -166,8 +172,10 @@ backend receives nothing at all for this submission.
   own published port (or the proxy host in front of it) ever changes.
 - **frontend** — static Vite/React app (served by nginx) using
   [`@nationaldesignstudio/rampart`](https://www.npmjs.com/package/@nationaldesignstudio/rampart)
-  in the browser (ONNX, on-device). Shows the outgoing payload with raw PII
-  highlighted red and Rampart's placeholders highlighted blue.
+  in the browser (ONNX, on-device). While Rampart is ON, shows the outgoing
+  payload with the spans it would redact highlighted blue; that preview is
+  hidden entirely when Rampart is OFF, since there's nothing it's doing to
+  preview.
 - **privacy-gateway** — every submission's only path to the backend. Calls
   `presidio-analyzer` (with an ad-hoc `EMPLOYEE_ID` pattern recognizer,
   `E-\d{5}`) then `presidio-anonymizer` for text; calls
@@ -181,7 +189,10 @@ backend receives nothing at all for this submission.
   genuinely unreachable *despite* `MIDDLEWARE=on` (a real outage, logged as
   `presidio unreachable: forwarding unfiltered (fail-open)`) - rare in
   practice now that nothing intentionally stops the Presidio containers.
-  Streams its own logs over SSE at `/logs/stream`.
+  Streams its own logs over SSE at `/logs/stream`; the frontend relays each
+  line straight into the browser console (prefixed `[privacy-gateway]`)
+  rather than rendering a second, in-page log viewer next to the devtools
+  one.
 - **presidio-analyzer / presidio-anonymizer** — official Microsoft images,
   unmodified.
 - **presidio-image-redactor** — see "Honest limits" below: this is a thin
@@ -196,8 +207,8 @@ backend receives nothing at all for this submission.
   (still-placeholdered text if Rampart or Presidio touched it), which is
   what drives the reveal() round trip shown in the Frontend panel.
 - **dozzle** — read-only Docker-socket log viewer for all containers, in a
-  separate tab, for when you want to show the raw log stream instead of the
-  curated tail in the Middleware panel.
+  separate tab, for when you want to show the raw log stream for a service
+  instead of the privacy-gateway tail in the browser console.
 - **rampart-lab** — standalone Rampart test bench, linked from the demo
   page's header ("Open Rampart Lab"). No gateway, no backend - just a
   textarea and Rampart's own detection pipeline, with confidence scores
