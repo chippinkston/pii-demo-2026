@@ -85,6 +85,24 @@ function highlightRevealed(text: string, spans: RevealedSpan[]) {
   return parts;
 }
 
+// Same substitution as highlightRevealed, but as a plain string - for the
+// console trace below, which can't render JSX.
+function revealedPlainText(text: string, spans: RevealedSpan[]) {
+  if (spans.length === 0) return text;
+  let out = "";
+  let cursor = 0;
+  for (const s of spans) {
+    out += text.slice(cursor, s.start) + s.revealed;
+    cursor = s.end;
+  }
+  return out + text.slice(cursor);
+}
+
+// Numbers each submission's console trace so its stages (frontend → gateway
+// → backend → gateway → frontend) are easy to follow as one group, even
+// with several submissions in the console's history.
+let traceCounter = 0;
+
 export default function App() {
   const [rampartEnabled, setRampartEnabled] = useState(false);
 
@@ -181,6 +199,8 @@ export default function App() {
     setSubmitting(true);
     setReplyRaw(null);
     setReplySpans([]);
+    const n = ++traceCounter;
+    console.groupCollapsed(`%c[trace #${n}] submit`, "color:#9aa0a6;font-weight:bold");
     try {
       // The one real, mutating protect() call: this is what actually mints
       // this submission's placeholder numbers in Rampart's session table
@@ -189,26 +209,48 @@ export default function App() {
       // non-mutating detectSpans().
       const outgoing = rampartEnabled ? (await protectText(message)).text : message;
       setLastOutgoing(outgoing);
+      console.log("%c① frontend → gateway (POST /submit)", "color:#7fb4ff", {
+        message: outgoing,
+        attachment: attachment?.name ?? null,
+      });
+
       const result = await submit(outgoing, attachment);
       setLastResult(result);
+
+      if (!result.ok) {
+        console.log("%c✗ gateway blocked the request", "color:#ff9a9a", result.body);
+        return;
+      }
+
       // Backend panel renders straight off this response - see api.ts and
       // backend-api/app/main.py's /submit, which now returns the full
-      // stored record instead of just {id, status}. A blocked (422)
-      // submission never reached the backend, so leave the previous
-      // submission on display rather than clearing it.
-      if (result.ok) setLastSubmission(result.body as Submission);
+      // stored record instead of just {id, status}.
+      const submission = result.body as Submission;
+      setLastSubmission(submission);
+      console.log("%c② gateway → backend", "color:#7fb4ff", {
+        message: submission.message,
+        pii_warning: submission.pii_warning,
+      });
 
       // The other half of Rampart's job: the backend only ever saw
       // placeholders, so its reply only ever echoes placeholders back. This
       // guard's session table (the one that ran protect() above) is what
       // turns them back into real values for display here - that lookup
       // never leaves the browser either.
-      const reply: string | undefined = result.body?.reply;
+      const reply: string | undefined = submission.reply;
       if (reply) {
         setReplyRaw(reply);
-        revealSpans(reply).then(setReplySpans);
+        console.log("%c③ backend → gateway → frontend (reply, over the wire)", "color:#7fb4ff", reply);
+        const spans = await revealSpans(reply);
+        setReplySpans(spans);
+        console.log(
+          "%c④ frontend reveal() — shown to you, never left the browser",
+          "color:#8fe3a8",
+          revealedPlainText(reply, spans),
+        );
       }
     } finally {
+      console.groupEnd();
       setSubmitting(false);
     }
   }
