@@ -1,3 +1,14 @@
+# Explicit project name. Without this, Compose defaults the project name to
+# the containing directory's basename - fine until two checkouts of this
+# repo (or a vendored copy, like an internal deployment of this one) end up
+# in same-named directories on one Docker host. When that happens, a plain
+# `docker compose up` in either one can see the other's containers as
+# belonging to its own project, decide their container_name doesn't match
+# what it expects, and recreate (remove, then re-create) them out from
+# under whoever's using them - confirmed happening in practice, not
+# theoretical. container_name alone does not prevent this.
+name: pii-demo
+
 services:
   # Single entry point - path-routes to every other browser-facing service
   # by Docker service name (see edge/nginx.conf), so nothing here depends on
@@ -56,9 +67,23 @@ services:
   # /middleware) to simulate "middleware present vs. absent" instead of
   # stopping these, which was racy (a container mid-restart can look
   # reachable or unreachable depending on exact timing).
+  # GUNICORN_CMD_ARGS raises gunicorn's worker boot/request timeout from its
+  # 30s default to 120s - the image runs WORKERS=1 with no timeout override
+  # of its own, and under load (building other images at the same time,
+  # low memory/CPU) loading the NLP model on worker boot can take longer
+  # than 30s. When it does, gunicorn's master kills the "unresponsive"
+  # worker and spawns a new one, which starts the same slow load over
+  # again - an infinite kill/respawn loop that never serves a request and
+  # never self-recovers (confirmed: still unhealthy after 2+ minutes,
+  # fixed instantly by `docker restart` only because that happened to land
+  # in a quieter moment, not because anything was actually repaired).
+  # GUNICORN_CMD_ARGS is gunicorn's own env var, read with no entrypoint
+  # changes needed.
   presidio-analyzer:
     image: mcr.microsoft.com/presidio-analyzer:latest
     container_name: pii-demo-presidio-analyzer
+    environment:
+      - GUNICORN_CMD_ARGS=--timeout 120
     ports:
       - "8082:3000"
     networks: [pii-demo]
@@ -66,6 +91,8 @@ services:
   presidio-anonymizer:
     image: mcr.microsoft.com/presidio-anonymizer:latest
     container_name: pii-demo-presidio-anonymizer
+    environment:
+      - GUNICORN_CMD_ARGS=--timeout 120
     ports:
       - "8083:3000"
     networks: [pii-demo]
