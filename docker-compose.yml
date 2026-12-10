@@ -3,6 +3,14 @@ services:
   # by Docker service name (see edge/nginx.conf), so nothing here depends on
   # being reached at localhost: this is the only port you need to publish
   # or proxy to reach the whole demo from anywhere.
+  #
+  # DO NOT change `container_name` or the published port below to match any
+  # particular deployment. This repo is used standalone AND vendored
+  # as-is into at least one other deployment (an internal operations repo,
+  # which overrides both to its own values in its own copy, not here) -
+  # keep this generic. If you're deploying somewhere specific, override
+  # these in a docker-compose.override.yml or in the vendored copy, never
+  # by editing this file's defaults.
   edge:
     build: ./edge
     container_name: pii-demo-edge

@@ -60,6 +60,13 @@ published `edge` on instead of `localhost:8080`.
 | presidio-image-redactor, custom wrapper (direct, debugging only) | http://localhost:8084 |
 | Dozzle (full log view) | http://localhost:8087 |
 
+> **Don't edit these ports or `docker-compose.yml`'s `container_name`s to
+> match a specific deployment.** This repo is vendored as-is into at least
+> one other environment that overrides both in its own copy - changing the
+> defaults here breaks that sync and has already caused a real regression
+> once. If you need deployment-specific values, use a
+> `docker-compose.override.yml` locally instead of editing this file.
+
 `privacy-gateway`, `backend-api`, `frontend`, and `rampart-lab` are no longer
 published directly - they're internal-only, reached exclusively through
 `edge`.
