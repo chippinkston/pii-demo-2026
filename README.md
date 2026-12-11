@@ -278,7 +278,27 @@ backend receives nothing at all for this submission.
   rely on a specific phrasing *not* triggering this; default-keep-list
   membership is doing a lot of the "it's not PII" work here, over a
   fairly shaky detector.
-- **A third, distinct bug: subword-boundary truncation, which splices
+- **A third, distinct bug: the raw NER model folds a leading contraction
+  into the name span, before any of Rampart's own merge logic runs.**
+  Confirmed at the pre-merge NER layer (`rampart-lab`'s "NER SPANS (MODEL,
+  BEFORE MERGE)" panel shows the same oversized span the final
+  `protect()` output uses - this isn't a merge-bridging artifact like the
+  bug above, it's the model's own first-pass tagging):
+  ```
+  in:  "Hi, I'm Bob Doe."
+  out: "Hi, [GIVEN_NAME_1]."
+  ```
+  The entire `I'm Bob Doe` is tagged as one `GIVEN_NAME` span (confidence
+  0.77) - not just `Bob Doe`. Isolated the trigger to the contraction
+  itself: `"Hi, my name is Bob Doe."` tags `Bob` and `Doe` as two separate,
+  correctly-scored spans (0.997 / 0.58) with no contraction nearby to
+  fold in. Doesn't change what gets redacted in this case (the whole
+  thing was going to be redacted either way), but it does mean the
+  placeholder's "reveal" swaps back `I'm Bob Doe` verbatim, including a
+  word that was never PII - a correctness smell worth knowing about even
+  though it doesn't leak anything here. `rampart-lab`'s "natural date
+  phrasing" preset demonstrates this live.
+- **A fourth, distinct bug: subword-boundary truncation, which splices
   the placeholder mid-word.** Found via an entirely ordinary sentence - a
   family description, nothing adversarial about it - that happens to
   combine this bug with the span-merge bug above into the worst output

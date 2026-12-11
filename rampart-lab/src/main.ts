@@ -15,12 +15,15 @@ import {
 
 const KEEP_LABELS = resolveKeepLabels();
 
-// Known-interesting cases from investigating two Rampart bugs. "flagged"
+// Known-interesting cases from investigating several Rampart bugs. "flagged"
 // ones are confirmed (via this exact pipeline, checking the *actual*
 // protect() output, not just the pre-merge NER span - the two don't
 // always agree, see "SSN sentinel, 2 names" vs "DOB-label date, 2 names"
-// below) to either delete real content or let PII through via a
-// mis-keep. Everything else is a comparison baseline.
+// below) to either delete real content, let PII through via a mis-keep,
+// or over-tag non-PII text into a redacted span (e.g. "I'm" folded into
+// a GIVEN_NAME span - see "natural date phrasing" below, confirmed at the
+// raw NER layer, before any of Rampart's own merge logic runs).
+// Everything else is a comparison baseline.
 const PRESETS: { label: string; text: string; flagged?: boolean }[] = [
   { label: "clean baseline", text: "My daughter is Becka Doe, and my son is Bobby Doe." },
   {
@@ -34,8 +37,9 @@ const PRESETS: { label: string; text: string; flagged?: boolean }[] = [
     flagged: true,
   },
   {
-    label: "natural date phrasing, 2 names (clean)",
+    label: "natural date phrasing, 2 names (NER merges \"I'm\" into the name)",
     text: "Hi, I'm Bob Doe. My birthday is 04/12/1981.  My daughter is Becka Doe, and my son is Bobby Doe",
+    flagged: true,
   },
   {
     label: "SSN sentinel, 2 names (partial loss)",
